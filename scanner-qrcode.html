@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Scanner QR Code + Photo</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            padding: 20px;
+            background: #f4f4f4;
+            margin: 0;
+        }
+        video, canvas {
+            width: 100%;
+            max-width: 500px;
+            border: 4px solid #333;
+            border-radius: 12px;
+            margin: 15px auto;
+            display: block;
+        }
+        canvas { display: none; }
+        .buttons {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            flex-wrap: wrap;
+            margin: 20px 0;
+        }
+        button {
+            padding: 14px 24px;
+            font-size: 17px;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            color: white;
+        }
+        #btnLive { background: #28a745; }
+        #btnPhoto { background: #007bff; }
+        button:disabled { opacity: 0.6; cursor: not-allowed; }
+        #result {
+            margin-top: 20px;
+            font-size: 19px;
+            font-weight: bold;
+        }
+        #result a { color: #007bff; }
+    </style>
+</head>
+<body>
+
+    <h1>Scanner QR Code</h1>
+    <p>Choisis ton mode :</p>
+
+    <div class="buttons">
+        <button id="btnLive">Activer la caméra (scan en direct)</button>
+        <button id="btnPhoto">Prendre une photo</button>
+    </div>
+
+    <video id="video" autoplay playsinline></video>
+    <canvas id="canvas"></canvas>
+
+    <div id="result"></div>
+
+    <!-- Bibliothèque ZXing pour lire les QR codes -->
+    <script src="https://unpkg.com/@zxing/library@0.20.0"></script>
+
+    <script>
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const resultDiv = document.getElementById('result');
+        const btnLive = document.getElementById('btnLive');
+        const btnPhoto = document.getElementById('btnPhoto');
+
+        let stream = null;
+        let codeReader = null;
+        let scanning = false;
+
+        // Démarrer le flux vidéo (commun aux deux modes)
+        async function startCamera() {
+            if (stream) return stream;
+
+            stream = await navigator.mediaDevices.getUserMedia({
+                video: { facingMode: "environment" } // caméra arrière sur mobile
+            });
+            video.srcObject = stream;
+            video.style.display = 'block';
+            canvas.style.display = 'none';
+            await video.play();
+            return stream;
+        }
+
+        // Arrêter la caméra
+        function stopCamera() {
+            if (stream) {
+                stream.getTracks().forEach(track => track.stop());
+                stream = null;
+            }
+            video.srcObject = null;
+            video.style.display = 'none';
+            if (codeReader) codeReader.reset();
+            scanning = false;
+        }
+
+        // === Mode 1 : Scan en direct ===
+        btnLive.addEventListener('click', async () => {
+            if (scanning) return;
+            scanning = true;
+            resultDiv.textContent = "Scan en direct activé… approchez le QR code";
+            btnLive.disabled = true;
+            btnPhoto.disabled = true;
+
+            await startCamera();
+
+            codeReader = new ZXing.BrowserQRCodeReader();
+            codeReader.decodeFromVideoDevice(null, 'video', (result, err) => {
+                if (result) {
+                    showResult(result.getText());
+                    stopCamera();
+                    btnLive.textContent = "Scanner un autre (live)";
+                    btnLive.disabled = false;
+                    btnPhoto.disabled = false;
+                }
+                if (err && !(err instanceof ZXing.NotFoundException)) console.error(err);
+            });
+        });
+
+        // === Mode 2 : Prendre une photo ===
+        btnPhoto.addEventListener('click', async () => {
+            resultDiv.textContent = "Prends une photo contenant le QR code";
+            btnLive.disabled = true;
+            btnPhoto.disabled = true;
+            btnPhoto.textContent = "Photo en cours...";
+
+            await startCamera();
+
+            // Attendre 1 seconde pour que l'image soit nette
+            setTimeout(async () => {
+                canvas.width = video.videoWidth;
+                canvas.height = video.videoHeight;
+                ctx.drawImage(video, 0, 0);
+
+                canvas.style.display = 'block';
+                video.style.display = 'none';
+
+                // Scanner l'image capturée
+                const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const codeReader = new ZXing.BrowserQRCodeReader();
+                try {
+                    const result = await codeReader.decodeFromImageData(imageData);
+                    showResult(result.getText());
+                } catch (err) {
+                    resultDiv.innerHTML = "<span style='color:red;'>Aucun QR code détecté sur la photo</span><br><button id='retry'>Réessayer</button>";
+                    document.getElementById('retry').onclick = () => location.reload();
+                }
+
+                stopCamera();
+                btnPhoto.textContent = "Prendre une autre photo";
+                btnLive.disabled = false;
+                btnPhoto.disabled = false;
+            }, 1200);
+        });
+
+        // Afficher le résultat
+        function showResult(text) {
+            resultDiv.innerHTML = `
+                <p style="color:green;">QR Code détecté !</p>
+                <p>${text.substring(0,100)}${text.length > 100 ? '...' : ''}</p>
+            `;
+            if (text.match(/^https?:\/\//i)) {
+                resultDiv.innerHTML += `<br><a href="${text}" target="_blank">Ouvrir le lien</a>`;
+            }
+            resultDiv.innerHTML += `<br><br><button onclick="location.reload()">Scanner un autre QR code</button>`;
+        }
+    </script>
+</body>
+</html>

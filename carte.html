@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ma carte avec localisation</title>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    
+    <style>
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            padding: 10px;
+        }
+        #map {
+            width: 100%;
+            height: 500px;
+            margin-top: 10px;
+            border: 2px solid #333;
+            border-radius: 8px;
+        }
+        .buttons {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        button {
+            padding: 12px 20px;
+            font-size: 16px;
+            cursor: pointer;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 5px;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        button:active {
+            background-color: #004085;
+        }
+    </style>
+</head>
+<body>
+
+    <h2>Ma carte avec localisation</h2>
+    
+    <div class="buttons">
+        <button id="btnShowMap">Afficher la carte</button>
+        <button id="btnLocate">Afficher ma localisation</button>
+    </div>
+    
+    <div id="map"></div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <script>
+        let map = null;
+        let marker = null;
+
+        // Fonction pour initialiser la carte
+        function initMap() {
+            if (map !== null) return; // déjà initialisée
+
+            // Carte centrée sur une position par défaut (Paris par exemple)
+            map = L.map('map').setView([48.8566, 2.3522], 13);
+
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; OpenStreetMap contributors'
+            }).addTo(map);
+        }
+
+        // Bouton "Afficher la carte"
+        document.getElementById('btnShowMap').addEventListener('click', function() {
+            initMap();
+            map.setView([48.8566, 2.3522], 10); // recentre sur une vue générale
+            if (marker) {
+                map.removeLayer(marker);
+                marker = null;
+            }
+        });
+
+        // Bouton "Afficher ma localisation"
+        document.getElementById('btnLocate').addEventListener('click', function() {
+            initMap(); // on s'assure que la carte existe
+
+            if (!navigator.geolocation) {
+                alert("La géolocalisation n'est pas supportée par votre navigateur.");
+                return;
+            }
+
+            this.disabled = true;
+            this.textContent = "Localisation en cours...";
+
+            navigator.geolocation.getCurrentPosition(
+                function(position) {
+                    const lat = position.coords.latitude;
+                    const lng = position.coords.longitude;
+
+                    // Centrer la carte sur la position
+                    map.setView([lat, lng], 16);
+
+                    // Supprimer l'ancien marqueur s'il existe
+                    if (marker) map.removeLayer(marker);
+
+                    // Ajouter un nouveau marqueur
+                    marker = L.marker([lat, lng]).addTo(map)
+                        .bindPopup("<b>Vous êtes ici !</b><br>Lat: " + lat.toFixed(5) + "<br>Lng: " + lng.toFixed(5))
+                        .openPopup();
+
+                    document.getElementById('btnLocate').disabled = false;
+                    document.getElementById('btnLocate').textContent = "Afficher ma localisation";
+                },
+                function(error) {
+                    let message = "Erreur inconnue";
+                    switch(error.code) {
+                        case error.PERMISSION_DENIED:
+                            message = "Vous avez refusé la géolocalisation.";
+                            break;
+                        case error.POSITION_UNAVAILABLE:
+                            message = "Position indisponible.";
+                            break;
+                        case error.TIMEOUT:
+                            message = "Délai dépassé pour obtenir la position.";
+                            break;
+                    }
+                    alert("Impossible de vous localiser : " + message);
+                    document.getElementById('btnLocate').disabled = false;
+                    document.getElementById('btnLocate').textContent = "Afficher ma localisation";
+                },
+                {
+                    enableHighAccuracy: true,
+                    timeout: 10000,
+                    maximumAge: 0
+                }
+            );
+        });
+    </script>
+</body>
+</html>

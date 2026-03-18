@@ -1,0 +1,6 @@
+RewriteEngine On
+RewriteRule ^search/(.*)/(.*)$ router.php?c=$1&a=$2
+RewriteRule (bienvenue) index.php
+<IfModule mod_autoindex.c>
+Options -Indexes
+</IfModule>
